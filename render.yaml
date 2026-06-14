@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: grid-assignment-system
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 app:app
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false          # set manually in Render dashboard
+      - key: SECRET_KEY
+        generateValue: true  # Render auto-generates a secure random value
+      - key: DB_PATH
+        value: /data/survey.db
+    disk:
+      name: survey-data
+      mountPath: /data
+      sizeGB: 1

@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grid Assignment — Admin</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+      background: #1a1a2e;
+      color: #e0e0e0;
+    }
+
+    #sidebar {
+      width: 300px;
+      min-width: 300px;
+      display: flex;
+      flex-direction: column;
+      background: #16213e;
+      border-right: 1px solid #0f3460;
+      overflow: hidden;
+    }
+
+    #sidebar-header {
+      padding: 14px 16px;
+      background: #0f3460;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: #e0e0e0;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #assign-panel {
+      padding: 14px 16px;
+      border-bottom: 1px solid #0f3460;
+      flex-shrink: 0;
+    }
+
+    #assign-panel h3 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 10px;
+    }
+
+    #selected-list {
+      min-height: 36px;
+      max-height: 80px;
+      overflow-y: auto;
+      background: #0f1e36;
+      border: 1px solid #0f3460;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+      color: #aaa;
+      margin-bottom: 10px;
+      line-height: 1.6;
+    }
+
+    #selected-list.has-items { color: #ffe119; }
+
+    .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+
+    input[type="number"], input[type="text"] {
+      flex: 1;
+      padding: 7px 10px;
+      border: 1px solid #0f3460;
+      border-radius: 6px;
+      background: #0f1e36;
+      color: #e0e0e0;
+      font-size: 14px;
+    }
+
+    input::placeholder { color: #555; }
+
+    button {
+      padding: 7px 14px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.85; }
+
+    #btn-assign { background: #4363d8; color: #fff; }
+    #btn-clear  { background: #444; color: #ccc; }
+    #btn-delete { background: #8B0000; color: #fff; font-size: 11px; padding: 5px 10px; }
+
+    #groups-panel {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+    }
+
+    #groups-panel h3 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 10px;
+    }
+
+    .group-item {
+      margin-bottom: 12px;
+      padding: 10px;
+      background: #0f1e36;
+      border-radius: 8px;
+      border-left: 4px solid transparent;
+    }
+
+    .group-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .group-swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+
+    .group-name { font-weight: 700; font-size: 14px; flex: 1; }
+
+    .group-cells {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+    }
+
+    /* Individual cell tags with remove button */
+    .cell-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      background: rgba(255,255,255,0.07);
+      border-radius: 4px;
+      padding: 2px 4px 2px 6px;
+      font-size: 11px;
+      color: #bbb;
+    }
+
+    .cell-remove {
+      background: none;
+      border: none;
+      color: #666;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0 1px;
+      font-weight: 400;
+    }
+    .cell-remove:hover { color: #e6194b; opacity: 1; }
+
+    #backup-panel {
+      padding: 10px 16px;
+      border-top: 1px solid #0f3460;
+      flex-shrink: 0;
+    }
+    #backup-panel h3 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 8px;
+    }
+    #btn-import-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 7px 14px;
+      background: #1a2a4a;
+      color: #60a5fa;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    #btn-import-label:hover { opacity: 0.85; }
+
+    #locations-panel {
+      padding: 10px 16px 14px;
+      border-top: 1px solid #0f3460;
+      flex-shrink: 0;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+
+    #locations-panel h3 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 8px;
+    }
+
+    .loc-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 0;
+      font-size: 12px;
+      border-bottom: 1px solid #1a2a4a;
+    }
+    .loc-dot  { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .loc-time { color: #777; margin-left: auto; white-space: nowrap; }
+
+    #map-container { flex: 1; position: relative; }
+    #map { width: 100%; height: 100%; }
+
+    #status-bar {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15,52,96,0.9);
+      color: #aaa;
+      font-size: 11px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    /* Hover tooltips (non-permanent) */
+    .leaflet-tooltip {
+      background: rgba(15,30,54,0.9);
+      border: 1px solid #0f3460;
+      color: #e0e0e0;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 7px;
+    }
+
+  </style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="sidebar-header">
+    <span>GIS Grid Admin</span>
+    <a href="/logout" style="font-size:11px;color:#aaa;text-decoration:none;font-weight:400;opacity:0.7;" title="Log out">Logout</a>
+  </div>
+
+  <div id="assign-panel">
+    <h3>Assign Cells</h3>
+    <div id="selected-list">No cells selected — click cells on the map</div>
+    <div class="row">
+      <input type="number" id="group-input" placeholder="Group #" min="1" style="width:90px;flex:none;">
+      <button id="btn-assign" onclick="assignCells()">Assign</button>
+      <button id="btn-clear" onclick="clearSelection()">Clear</button>
+    </div>
+    <div class="row" style="margin-bottom:0">
+      <input type="number" id="delete-group-input" placeholder="Group # to remove all" style="font-size:12px;">
+      <button id="btn-delete" onclick="deleteGroup()">Remove Group</button>
+    </div>
+  </div>
+
+  <div id="groups-panel">
+    <h3>Group Assignments</h3>
+    <div id="group-list"><em style="color:#555;font-size:13px;">No assignments yet</em></div>
+  </div>
+
+  <div id="backup-panel">
+    <h3>Backup / Restore</h3>
+    <div class="row" style="margin-bottom:0">
+      <button id="btn-export" onclick="exportAssignments()" style="background:#1a4a2a;color:#4ade80;flex:1;">Export JSON</button>
+      <label id="btn-import-label" style="flex:1;">
+        <span>Import JSON</span>
+        <input type="file" id="import-file" accept=".json" onchange="importAssignments(event)" style="display:none;">
+      </label>
+    </div>
+  </div>
+
+  <div id="locations-panel">
+    <h3>Live Locations <span id="loc-count" style="color:#555;font-weight:400"></span></h3>
+    <div id="loc-list"><em style="color:#555;font-size:12px;">Waiting for GPS check-ins…</em></div>
+  </div>
+</div>
+
+<div id="map-container">
+  <div id="map"></div>
+  <div id="status-bar">Loading grid…</div>
+</div>
+
+<script>
+const GROUP_COLORS = [
+  '#4363d8','#e6194b','#3cb44b','#f58231','#911eb4',
+  '#42d4f4','#f032e6','#bfef45','#469990','#9A6324',
+  '#800000','#aaffc3','#808000','#ffe119','#dcbeff',
+  '#000075','#a9a9a9','#FF7F50','#7B68EE','#20B2AA',
+];
+
+function groupColor(gid) {
+  const n = parseInt(gid, 10);
+  if (!isNaN(n) && n >= 1) return GROUP_COLORS[(n - 1) % GROUP_COLORS.length];
+  let h = 0;
+  for (let i = 0; i < gid.length; i++) h = (h * 31 + gid.charCodeAt(i)) >>> 0;
+  return GROUP_COLORS[h % GROUP_COLORS.length];
+}
+
+// ── Map setup ─────────────────────────────────────────────────────────────────
+// setView immediately so tiles render before the async grid fetch completes.
+// Centre on the survey area (southern Ghana).
+
+const map = L.map('map').setView([6.0, -0.1], 10);
+
+// Satellite imagery base layer
+const esriImagery = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { maxZoom: 19, attribution: 'Imagery &copy; Esri' }
+).addTo(map);
+
+// Transparent roads/labels overlay — always on top of whatever base is active
+const esriLabels = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  { maxZoom: 19, attribution: 'Labels &copy; Esri' }
+).addTo(map);
+
+const osm = L.tileLayer(
+  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }
+);
+
+// Base layers: satellite vs street.  Roads & Labels overlay stays on either.
+L.control.layers(
+  { 'Satellite': esriImagery, 'Street Map': osm },
+  { 'Roads & Labels': esriLabels },
+  { position: 'topright' }
+).addTo(map);
+
+// ── State ─────────────────────────────────────────────────────────────────────
+
+let gridLayer = null;
+let assignments = {};      // group_id -> [cell_id, ...]
+let selected = new Set();  // cell_ids currently selected
+let locationMarkers = {};  // group_id -> L.marker
+
+function cellGroupMap() {
+  const m = {};
+  for (const [gid, cells] of Object.entries(assignments))
+    for (const cid of cells) m[cid] = gid;
+  return m;
+}
+
+// ── Fix 1: Cell styles — colored outline + low-opacity fill ───────────────────
+
+function cellStyle(feature) {
+  const cid = feature.properties.cell_id;
+  if (selected.has(cid)) {
+    return { color: '#ffe119', weight: 3, fillColor: '#ffe119', fillOpacity: 0.15, opacity: 1 };
+  }
+  const cgm = cellGroupMap();
+  if (cgm[cid]) {
+    const col = groupColor(cgm[cid]);
+    return { color: col, weight: 2.5, fillColor: col, fillOpacity: 0.06, opacity: 1 };
+  }
+  return { color: '#ccc', weight: 0.7, fillColor: 'transparent', fillOpacity: 0, opacity: 0.3 };
+}
+
+// ── Grid loading ──────────────────────────────────────────────────────────────
+
+async function loadGrid() {
+  setStatus('Loading grid cells…');
+
+  const resp = await fetch('/api/grid');
+  if (!resp.ok) throw new Error(`/api/grid returned HTTP ${resp.status}`);
+
+  const data = await resp.json();
+
+  if (!data.features || data.features.length === 0) {
+    setStatus('No cells in database — check server terminal for errors');
+    return;
+  }
+
+  gridLayer = L.geoJSON(data, {
+    style: cellStyle,
+    onEachFeature(feature, layer) {
+      // Sticky hover tooltip shows cell number on mouseover.
+      layer.bindTooltip(feature.properties.label, { sticky: true, opacity: 0.95 });
+
+      layer.on('click', function (e) {
+        const cid = feature.properties.cell_id;
+        if (selected.has(cid)) selected.delete(cid);
+        else selected.add(cid);
+        layer.setStyle(cellStyle(feature));
+        updateSelectedPanel();
+        L.DomEvent.stopPropagation(e);
+      });
+    }
+  }).addTo(map);
+
+  if (gridLayer.getBounds().isValid()) {
+    map.fitBounds(gridLayer.getBounds(), { padding: [10, 10] });
+  }
+  setStatus(`${data.features.length} cells loaded`);
+}
+
+// ── Assignment actions ────────────────────────────────────────────────────────
+
+async function assignCells() {
+  const gid = document.getElementById('group-input').value.trim();
+  if (!gid) { alert('Enter a group number.'); return; }
+  if (selected.size === 0) { alert('Select at least one cell on the map.'); return; }
+
+  const resp = await fetch('/api/assignments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ group_id: gid, cell_ids: [...selected] }),
+  });
+
+  if (resp.ok) {
+    selected.clear();
+    document.getElementById('group-input').value = '';
+    await refreshAssignments();
+    updateSelectedPanel();
+  } else {
+    const err = await resp.json();
+    alert('Error: ' + (err.error || resp.status));
+  }
+}
+
+async function deleteGroup() {
+  const gid = document.getElementById('delete-group-input').value.trim();
+  if (!gid) { alert('Enter a group number to remove.'); return; }
+  if (!confirm(`Remove all cell assignments for Group ${gid}?`)) return;
+
+  await fetch(`/api/assignments/${gid}`, { method: 'DELETE' });
+  document.getElementById('delete-group-input').value = '';
+  await refreshAssignments();
+}
+
+// Fix 3: Remove a single cell from a group's assignment
+async function removeCell(gid, cellId) {
+  const remaining = (assignments[gid] || []).filter(c => c !== cellId);
+  if (remaining.length === 0) {
+    await fetch(`/api/assignments/${gid}`, { method: 'DELETE' });
+  } else {
+    await fetch('/api/assignments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ group_id: gid, cell_ids: remaining }),
+    });
+  }
+  await refreshAssignments();
+}
+
+function clearSelection() {
+  selected.clear();
+  if (gridLayer) gridLayer.setStyle(cellStyle);
+  updateSelectedPanel();
+}
+
+// ── Data refresh ──────────────────────────────────────────────────────────────
+
+async function refreshAssignments() {
+  const resp = await fetch('/api/assignments');
+  assignments = await resp.json();
+  if (gridLayer) gridLayer.setStyle(cellStyle);
+  renderGroupList();
+}
+
+async function refreshLocations() {
+  const resp = await fetch('/api/locations');
+  const locs = await resp.json();
+
+  const seen = new Set(locs.map(l => l.group_id));
+  for (const gid of Object.keys(locationMarkers)) {
+    if (!seen.has(gid)) { locationMarkers[gid].remove(); delete locationMarkers[gid]; }
+  }
+
+  // Fix 6: update marker position smoothly with setLatLng rather than remove/add
+  for (const loc of locs) {
+    const col = groupColor(loc.group_id);
+    const icon = L.divIcon({
+      html: `<div style="
+        background:${col};color:#fff;
+        border:2px solid rgba(0,0,0,0.6);
+        border-radius:50%;width:30px;height:30px;
+        display:flex;align-items:center;justify-content:center;
+        font-weight:700;font-size:12px;
+        box-shadow:0 2px 6px rgba(0,0,0,0.5);">
+        ${loc.group_id}
+      </div>`,
+      className: '',
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+    });
+    const popup = `<b>Group ${loc.group_id}</b><br>
+      ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}<br>
+      <small>${new Date(loc.timestamp).toLocaleTimeString()}</small>`;
+
+    if (locationMarkers[loc.group_id]) {
+      // Move existing marker — no flicker
+      locationMarkers[loc.group_id].setLatLng([loc.lat, loc.lng]);
+      locationMarkers[loc.group_id].setIcon(icon);
+      locationMarkers[loc.group_id].bindPopup(popup);
+    } else {
+      locationMarkers[loc.group_id] = L.marker([loc.lat, loc.lng], { icon, zIndexOffset: 1000 })
+        .addTo(map).bindPopup(popup);
+    }
+  }
+
+  renderLocList(locs);
+}
+
+// ── UI rendering ──────────────────────────────────────────────────────────────
+
+function updateSelectedPanel() {
+  const el = document.getElementById('selected-list');
+  if (selected.size === 0) {
+    el.textContent = 'No cells selected — click cells on the map';
+    el.classList.remove('has-items');
+  } else {
+    el.textContent = [...selected].join(', ');
+    el.classList.add('has-items');
+  }
+}
+
+function renderGroupList() {
+  const el = document.getElementById('group-list');
+  const groups = Object.keys(assignments).sort((a, b) => {
+    const na = parseInt(a, 10), nb = parseInt(b, 10);
+    if (!isNaN(na) && !isNaN(nb)) return na - nb;
+    return a.localeCompare(b);
+  });
+
+  if (groups.length === 0) {
+    el.innerHTML = '<em style="color:#555;font-size:13px;">No assignments yet</em>';
+    return;
+  }
+
+  // Fix 3: each cell gets an × button to remove it individually
+  el.innerHTML = groups.map(gid => {
+    const col = groupColor(gid);
+    const cellTags = assignments[gid].map(cid =>
+      `<span class="cell-tag">
+         ${cid}
+         <button class="cell-remove" onclick="removeCell('${gid}','${cid}')" title="Remove this cell">×</button>
+       </span>`
+    ).join('');
+    return `<div class="group-item" style="border-left-color:${col}">
+      <div class="group-header">
+        <div class="group-swatch" style="background:${col}"></div>
+        <div class="group-name">Group ${gid}</div>
+      </div>
+      <div class="group-cells">${cellTags}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderLocList(locs) {
+  const el = document.getElementById('loc-list');
+  const cnt = document.getElementById('loc-count');
+  cnt.textContent = locs.length ? `(${locs.length})` : '';
+
+  if (locs.length === 0) {
+    el.innerHTML = '<em style="color:#555;font-size:12px;">Waiting for GPS check-ins…</em>';
+    return;
+  }
+
+  const sorted = [...locs].sort((a, b) => {
+    const na = parseInt(a.group_id, 10), nb = parseInt(b.group_id, 10);
+    return (!isNaN(na) && !isNaN(nb)) ? na - nb : a.group_id.localeCompare(b.group_id);
+  });
+
+  el.innerHTML = sorted.map(loc => {
+    const col = groupColor(loc.group_id);
+    const time = new Date(loc.timestamp).toLocaleTimeString();
+    return `<div class="loc-item">
+      <div class="loc-dot" style="background:${col}"></div>
+      <span>Group <b>${loc.group_id}</b></span>
+      <span class="loc-time">${time}</span>
+    </div>`;
+  }).join('');
+}
+
+function setStatus(msg) {
+  document.getElementById('status-bar').textContent = msg;
+}
+
+// ── Export / Import ───────────────────────────────────────────────────────────
+
+function exportAssignments() {
+  fetch('/api/assignments')
+    .then(r => r.json())
+    .then(data => {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `assignments_${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+}
+
+async function importAssignments(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  let data;
+  try { data = JSON.parse(text); } catch { alert('Invalid JSON file.'); return; }
+  if (!confirm(`Import will replace ALL current assignments with data from "${file.name}". Continue?`)) return;
+
+  const resp = await fetch('/api/assignments/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  const result = await resp.json();
+  if (resp.ok) {
+    await refreshAssignments();
+    setStatus(`Imported ${result.groups_imported} groups`);
+  } else {
+    alert('Import failed: ' + (result.error || resp.status));
+  }
+  event.target.value = '';
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+
+(async () => {
+  try {
+    await loadGrid();
+    await refreshAssignments();
+    await refreshLocations();
+    setInterval(refreshLocations, 15000);
+  } catch (err) {
+    setStatus(`Error: ${err.message}`);
+    console.error('Boot error:', err);
+  }
+})();
+</script>
+</body>
+</html>

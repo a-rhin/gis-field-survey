@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>GIS Field Survey</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #111;
+      color: #eee;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    #topbar {
+      flex-shrink: 0;
+      background: #0f3460;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 56px;
+    }
+
+    #topbar-left { display: flex; align-items: center; gap: 10px; }
+
+    #group-badge {
+      background: #4363d8;
+      color: #fff;
+      border-radius: 50%;
+      width: 38px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      flex-shrink: 0;
+      cursor: pointer;
+      border: 2px solid rgba(255,255,255,0.3);
+    }
+
+    #topbar-title { font-size: 15px; font-weight: 700; }
+    #topbar-sub   { font-size: 11px; color: #aaa; margin-top: 1px; }
+
+    #gps-status {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 20px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #gps-status.waiting { background: #333; color: #aaa; }
+    #gps-status.active  { background: #1a5c2a; color: #4ade80; }
+    #gps-status.error   { background: #5c1a1a; color: #f87171; }
+    #gps-status.sending { background: #1a3a5c; color: #60a5fa; }
+
+    #map { flex: 1; }
+
+    #bottom-bar {
+      flex-shrink: 0;
+      background: #0a0a1a;
+      border-top: 1px solid #1a2a4a;
+      padding: 8px 16px;
+      font-size: 12px;
+      color: #888;
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #bottom-msg { flex: 1; }
+    #last-post  { color: #555; font-size: 11px; white-space: nowrap; }
+
+    /* Fix 4: "Find me" button */
+    #locate-btn {
+      background: #0f3460;
+      border: 1px solid #4363d8;
+      color: #93c5fd;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #locate-btn:active { background: #1a4a8a; }
+
+    /* Group prompt modal */
+    #modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.85);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 9999;
+    }
+    #modal-overlay.hidden { display: none; }
+
+    #modal-box {
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 16px;
+      padding: 32px 28px;
+      max-width: 320px;
+      width: 90%;
+      text-align: center;
+    }
+    #modal-box h2 { font-size: 22px; margin-bottom: 8px; }
+    #modal-box p  { font-size: 14px; color: #aaa; margin-bottom: 20px; line-height: 1.5; }
+
+    #group-number-input {
+      width: 100%;
+      padding: 14px;
+      font-size: 28px;
+      font-weight: 700;
+      text-align: center;
+      background: #0f1e36;
+      border: 2px solid #0f3460;
+      border-radius: 10px;
+      color: #fff;
+      margin-bottom: 16px;
+      -webkit-appearance: none;
+    }
+    #group-number-input:focus { outline: none; border-color: #4363d8; }
+
+    #modal-btn {
+      width: 100%;
+      padding: 14px;
+      font-size: 17px;
+      font-weight: 700;
+      background: #4363d8;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    #modal-btn:active { background: #2a4ab5; }
+
+    .leaflet-tooltip {
+      background: rgba(15,30,54,0.9);
+      border: 1px solid #0f3460;
+      color: #e0e0e0;
+      font-size: 13px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+<div id="modal-overlay">
+  <div id="modal-box">
+    <h2>GIS Field Survey</h2>
+    <p>Enter your group number to see your assigned grid cells.</p>
+    <input id="group-number-input" type="number" min="1" placeholder="e.g. 3" inputmode="numeric">
+    <button id="modal-btn" onclick="confirmGroup()">Start Survey</button>
+  </div>
+</div>
+
+<div id="topbar">
+  <div id="topbar-left">
+    <div id="group-badge" onclick="changeGroup()" title="Tap to change group">?</div>
+    <div>
+      <div id="topbar-title">Group <span id="group-display">—</span></div>
+      <div id="topbar-sub">Loading assigned cells…</div>
+    </div>
+  </div>
+  <div id="gps-status" class="waiting">GPS Off</div>
+</div>
+
+<div id="map"></div>
+
+<div id="bottom-bar">
+  <span id="bottom-msg">Tap the group badge to change your group.</span>
+  <button id="locate-btn" onclick="panToMe()" style="display:none">📍 Find me</button>
+  <span id="last-post"></span>
+</div>
+
+<script>
+const GROUP_COLORS = [
+  '#4363d8','#e6194b','#3cb44b','#f58231','#911eb4',
+  '#42d4f4','#f032e6','#bfef45','#469990','#9A6324',
+  '#800000','#aaffc3','#808000','#ffe119','#dcbeff',
+  '#000075','#a9a9a9','#FF7F50','#7B68EE','#20B2AA',
+];
+
+function groupColor(gid) {
+  const n = parseInt(gid, 10);
+  if (!isNaN(n) && n >= 1) return GROUP_COLORS[(n - 1) % GROUP_COLORS.length];
+  let h = 0;
+  for (let i = 0; i < gid.length; i++) h = (h * 31 + gid.charCodeAt(i)) >>> 0;
+  return GROUP_COLORS[h % GROUP_COLORS.length];
+}
+
+// ── Map setup ─────────────────────────────────────────────────────────────────
+// Fix 2: Esri satellite imagery + transparent labels/roads overlay
+
+const map = L.map('map');
+
+const esriImagery = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { maxZoom: 19, attribution: 'Imagery &copy; Esri' }
+);
+const esriLabels = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  { maxZoom: 19, attribution: 'Labels &copy; Esri' }
+);
+esriImagery.addTo(map);
+esriLabels.addTo(map);
+
+map.setView([6.0, -0.1], 11);
+
+// ── State ─────────────────────────────────────────────────────────────────────
+
+let groupId = null;
+let myMarker = null;
+let gridLayer = null;
+let watchId = null;
+let postInterval = null;
+let lastCoords = null;
+let firstFix = true;   // used to pan map to include user on first GPS fix
+
+// ── Group setup ───────────────────────────────────────────────────────────────
+
+function confirmGroup() {
+  const val = document.getElementById('group-number-input').value.trim();
+  if (!val || isNaN(parseInt(val, 10)) || parseInt(val, 10) < 1) {
+    document.getElementById('group-number-input').style.borderColor = '#e6194b';
+    return;
+  }
+  groupId = val;
+  document.getElementById('modal-overlay').classList.add('hidden');
+  startApp();
+}
+
+function changeGroup() {
+  document.getElementById('group-number-input').value = groupId || '';
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+document.getElementById('group-number-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') confirmGroup();
+});
+
+// ── App startup ───────────────────────────────────────────────────────────────
+
+async function startApp() {
+  // Stop any previous GPS watch if group was changed
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  if (postInterval !== null) { clearInterval(postInterval); postInterval = null; }
+  firstFix = true;
+
+  const col = groupColor(groupId);
+  document.getElementById('group-badge').textContent = groupId;
+  document.getElementById('group-badge').style.background = col;
+  document.getElementById('group-display').textContent = groupId;
+  document.getElementById('topbar-sub').textContent = 'Loading assigned cells…';
+
+  await loadMyGrid();
+  startGPS();
+}
+
+async function loadMyGrid() {
+  if (gridLayer) { gridLayer.remove(); gridLayer = null; }
+
+  // Fetch assignments and full grid in parallel
+  const [assignResp, gridResp] = await Promise.all([
+    fetch('/api/assignments'),
+    fetch('/api/grid'),
+  ]);
+  const allAssignments = await assignResp.json();
+  const grid = await gridResp.json();
+
+  const myCells = new Set(allAssignments[groupId] || []);
+  const col = groupColor(groupId);
+
+  // All cells shown as thin white outlines so students can navigate the full area.
+  // Only this group's assigned cells get the group color + low-opacity fill.
+  gridLayer = L.geoJSON(grid, {
+    style(feature) {
+      const cid = feature.properties.cell_id;
+      if (myCells.has(cid)) {
+        return { color: col, weight: 2.5, fillColor: col, fillOpacity: 0.06, opacity: 1 };
+      }
+      return { color: '#fff', weight: 0.8, fillColor: 'transparent', fillOpacity: 0, opacity: 0.35 };
+    },
+    onEachFeature(feature, layer) {
+      layer.bindTooltip(feature.properties.label, { sticky: true });
+    },
+  }).addTo(map);
+
+  if (myCells.size === 0) {
+    if (gridLayer.getBounds().isValid()) map.fitBounds(gridLayer.getBounds(), { padding: [10, 10] });
+    document.getElementById('topbar-sub').textContent = 'No cells assigned yet';
+    document.getElementById('bottom-msg').textContent =
+      'Your group has no assigned cells yet. Check with your instructor.';
+    return;
+  }
+
+  // Zoom to just this group's cells
+  const myFeatures = grid.features.filter(f => myCells.has(f.properties.cell_id));
+  const myBounds = L.geoJSON({ type: 'FeatureCollection', features: myFeatures }).getBounds();
+  if (myBounds.isValid()) map.fitBounds(myBounds, { padding: [40, 40] });
+
+  document.getElementById('topbar-sub').textContent =
+    `${myCells.size} cell${myCells.size !== 1 ? 's' : ''} assigned`;
+  document.getElementById('bottom-msg').textContent =
+    `Your cells: ${[...myCells].join(', ')}`;
+}
+
+// ── Fix 5: watchPosition for continuous tracking ──────────────────────────────
+// (already used watchPosition; confirming it's correct and documenting it)
+
+function startGPS() {
+  if (!navigator.geolocation) {
+    setGPSStatus('error', 'GPS unavailable');
+    return;
+  }
+
+  setGPSStatus('waiting', 'Locating…');
+
+  // watchPosition fires continuously as the device moves
+  watchId = navigator.geolocation.watchPosition(
+    onPosition,
+    err => {
+      console.warn('GPS error:', err);
+      setGPSStatus('error', err.code === 1 ? 'Permission denied' : 'GPS error');
+    },
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
+  );
+
+  // Post once immediately (will no-op if no fix yet), then every 18 s
+  postLocation();
+  postInterval = setInterval(postLocation, 18000);
+}
+
+// Fix 4 & 5: unified position handler
+function onPosition(pos) {
+  lastCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+
+  // Update the marker on the map (creates it if first time)
+  updateMyMarker(lastCoords);
+
+  setGPSStatus('active', `±${Math.round(pos.coords.accuracy)}m`);
+
+  // Fix 4: on the first GPS fix, pan the map to include both cells and the user
+  if (firstFix) {
+    firstFix = false;
+    if (gridLayer) {
+      const bounds = gridLayer.getBounds().extend([lastCoords.lat, lastCoords.lng]);
+      map.fitBounds(bounds, { padding: [40, 40] });
+    } else {
+      map.setView([lastCoords.lat, lastCoords.lng], 15);
+    }
+    document.getElementById('locate-btn').style.display = '';
+  }
+}
+
+// Fix 4: create/update the user's location marker
+function updateMyMarker(coords) {
+  const col = groupColor(groupId);
+  const icon = L.divIcon({
+    html: `<div style="
+      background:${col};color:#fff;
+      border:3px solid #fff;
+      border-radius:50%;
+      width:36px;height:36px;
+      display:flex;align-items:center;justify-content:center;
+      font-weight:800;font-size:14px;
+      box-shadow:0 2px 8px rgba(0,0,0,0.7);">
+      ${groupId}
+    </div>`,
+    className: '',
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+  });
+
+  if (myMarker) {
+    myMarker.setLatLng([coords.lat, coords.lng]);
+    myMarker.setIcon(icon);
+  } else {
+    myMarker = L.marker([coords.lat, coords.lng], { icon, zIndexOffset: 1000 })
+      .addTo(map)
+      .bindPopup(`<b>You are here</b><br>Group ${groupId}`);
+  }
+}
+
+// Fix 4: button to re-center on user's marker
+function panToMe() {
+  if (myMarker) {
+    map.panTo(myMarker.getLatLng(), { animate: true });
+  } else {
+    setGPSStatus('waiting', 'Locating…');
+  }
+}
+
+async function postLocation() {
+  if (!lastCoords || !groupId) return;
+  setGPSStatus('sending', 'Sending…');
+  try {
+    await fetch('/api/location', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        group_id: groupId,
+        lat: lastCoords.lat,
+        lng: lastCoords.lng,
+        timestamp: new Date().toISOString(),
+      }),
+    });
+    document.getElementById('last-post').textContent =
+      `Sent ${new Date().toLocaleTimeString()}`;
+    setGPSStatus('active', `Active`);
+  } catch {
+    setGPSStatus('error', 'Send failed');
+  }
+}
+
+function setGPSStatus(state, text) {
+  const el = document.getElementById('gps-status');
+  el.className = state;   // matches #gps-status.<state> in CSS
+  el.textContent = text;
+}
+
+// Modal always shows on page load — no persistence between sessions.
+</script>
+</body>
+</html>
